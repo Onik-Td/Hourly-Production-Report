@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hourly Production Monitoring Report</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background: #eef2f3; color: #1f2d2d; }
+
+/* TOPBAR */
+.topbar {
+  background: linear-gradient(90deg, #0f6e56, #14856a);
+  color: #fff; padding: 14px 24px;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+}
+.topbar h1 { font-size: 18px; font-weight: 700; letter-spacing: .3px; }
+.topbar .sub { font-size: 12px; opacity: .85; margin-top: 2px; }
+.topbar-right { display:flex; align-items:center; gap:12px; }
+.status { font-size: 12px; color: #d9efe7; }
+.status.error { color: #ffd0d0; }
+
+/* TABS */
+.tabs { display: flex; background: #0c5a47; overflow-x: auto; }
+.tab { padding: 12px 22px; color: #d9efe7; cursor: pointer; font-size: 14px; font-weight: 500; border-bottom: 3px solid transparent; white-space: nowrap; user-select: none; }
+.tab:hover { background: #0e6953; }
+.tab.active { color: #fff; border-bottom: 3px solid #ffd75e; background: #0e6953; }
+
+/* CONTAINER */
+.container { max-width: 1400px; margin: 20px auto; padding: 0 16px 40px; }
+.page { display:none; }
+.page.active { display:block; }
+
+/* PANELS */
+.panel { background: #fff; border: 1px solid #d6e2e0; border-radius: 6px; margin-bottom: 18px; overflow: hidden; }
+.panel-head { background: #cde8e0; color: #0c4a39; padding: 10px 16px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #b6d8cd; display: flex; justify-content: space-between; align-items: center; }
+.panel-body { padding: 16px; overflow-x: auto; }
+
+/* FORM */
+.form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 8px; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 150px; flex: 1; }
+.field label { font-size: 12px; color: #4d5e5a; font-weight: 600; }
+.field input, .field select { padding: 8px 10px; border: 1px solid #c3d2cf; border-radius: 4px; font-size: 14px; background: #fbfdfc; }
+.field input:focus, .field select:focus { outline: none; border-color: #0f6e56; box-shadow: 0 0 0 2px rgba(15,110,86,.15); }
+.hint { font-size: 12px; color: #7a8a86; margin-top: 4px; }
+
+/* BUTTONS */
+.btn { padding: 9px 18px; border: none; border-radius: 4px; background: #0f6e56; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; display:inline-flex; align-items:center; gap:5px; }
+.btn:hover { background: #0c5a47; }
+.btn.secondary { background: #fff; color: #0f6e56; border: 1px solid #0f6e56; }
+.btn.secondary:hover { background: #eef7f4; }
+.btn.danger { background: #fff; color: #b03434; border: 1px solid #d9a3a3; padding: 5px 10px; font-size: 12px; }
+.btn.danger:hover { background: #fdecec; }
+.btn.edit { background: #fff; color: #0c5a8c; border: 1px solid #a9c7e0; padding: 5px 10px; font-size: 12px; }
+.btn.edit:hover { background: #eaf2fa; }
+.btn.cancel { background: #fff; color: #6b7b78; border: 1px solid #c9d2d0; }
+.btn.cancel:hover { background: #f0f4f3; }
+.btn.pdf { background: #c0392b; }
+.btn.pdf:hover { background: #a93226; }
+.btn.excel { background: #1a7a43; }
+.btn.excel:hover { background: #155f35; }
+.btn-group { display:flex; gap:8px; flex-wrap:wrap; }
+
+/* TABLE */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { background: #e7f1ee; color: #1f2d2d; text-align: left; padding: 9px 10px; border: 1px solid #d6e2e0; font-weight: 600; white-space: nowrap; }
+td { padding: 7px 10px; border: 1px solid #e3eae8; white-space: nowrap; }
+tr:nth-child(even) td { background: #f7fbfa; }
+.empty { padding: 24px; text-align: center; color: #8a9794; font-size: 13px; }
+.badge { display: inline-block; background: #e1f5ee; color: #0c4a39; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.actions-cell { display: flex; gap: 6px; }
+
+/* HOURLY ENTRY */
+.hour-input { width: 58px; padding: 5px 4px; border: 1px solid #c3d2cf; border-radius: 3px; font-size: 13px; text-align: center; }
+.hour-input:focus { outline: none; border-color: #0f6e56; }
+.lunch-col { background: #fff7d6 !important; }
+.low-eff { background: #fde3e3 !important; color: #8a1f1f; font-weight: 700; }
+.ok-eff { color: #0c5a47; font-weight: 700; }
+.total-row td { background: #dff1ea !important; font-weight: 700; }
+
+/* LEGEND */
+.legend { display: flex; gap: 16px; font-size: 12px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.legend-box { width: 14px; height: 14px; border-radius: 2px; display: inline-block; margin-right: 4px; vertical-align: middle; }
+
+/* MODAL OVERLAY */
+.modal-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45);
+  z-index: 1000; align-items: center; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: #fff; border-radius: 8px; padding: 24px; width: 100%; max-width: 520px;
+  box-shadow: 0 8px 40px rgba(0,0,0,.25); max-height: 90vh; overflow-y: auto;
+}
+.modal-title { font-size: 16px; font-weight: 700; color: #0c4a39; margin-bottom: 16px; border-bottom: 2px solid #cde8e0; padding-bottom: 10px; }
+.modal-field { display:flex; flex-direction:column; gap:5px; margin-bottom:12px; }
+.modal-field label { font-size: 12px; color: #4d5e5a; font-weight: 600; }
+.modal-field input, .modal-field select { padding: 9px 11px; border: 1px solid #c3d2cf; border-radius: 4px; font-size: 14px; }
+.modal-field input:focus, .modal-field select:focus { outline:none; border-color:#0f6e56; box-shadow: 0 0 0 2px rgba(15,110,86,.15); }
+.modal-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:18px; }
+.modal-info { background:#eef7f4; border:1px solid #b6d8cd; border-radius:4px; padding:10px 12px; font-size:12px; color:#0c4a39; margin-bottom:12px; line-height:1.6; }
+
+/* REPORT VIEW */
+.report-filters { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-bottom:14px; }
+.report-date-list { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.date-chip { padding:5px 12px; border-radius:20px; font-size:13px; border:1px solid #b6d8cd; background:#eef7f4; color:#0c4a39; cursor:pointer; font-weight:500; }
+.date-chip.selected { background:#0f6e56; color:#fff; border-color:#0f6e56; }
+.date-chip:hover { background:#0f6e56; color:#fff; border-color:#0f6e56; }
+
+/* SCROLLBAR */
+::-webkit-scrollbar { height: 8px; width: 8px; }
+::-webkit-scrollbar-thumb { background: #b6d8cd; border-radius: 4px; }
+
+@media print {
+  .no-print { display:none!important; }
+  .panel { border:none; }
+}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div>
+    <h1>🏭 Hourly Production Monitoring Report</h1>
+    <div class="sub">Company / Floor / Line / Buyer সেটআপ ও ঘণ্টাভিত্তিক প্রোডাকশন এন্ট্রি</div>
+  </div>
+  <div class="topbar-right">
+    <div class="status" id="saveStatus">✓ সব ঠিক আছে</div>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="tabs" id="tabs">
+  <div class="tab active" data-tab="company">🏢 কোম্পানি</div>
+  <div class="tab" data-tab="floor">🏗️ ফ্লোর</div>
+  <div class="tab" data-tab="line">📋 লাইন</div>
+  <div class="tab" data-tab="buyer">👔 বায়ার</div>
+  <div class="tab" data-tab="hourly">⏱️ Hourly Entry</div>
+  <div class="tab" data-tab="report">📊 Report</div>
+</div>
+
+<div class="container">
+
+  <!-- COMPANY TAB -->
+  <div class="page active" id="page-company">
+    <div class="panel">
+      <div class="panel-head"><span id="companyFormTitle">নতুন কোম্পানি যুক্ত করুন</span></div>
+      <div class="panel-body">
+        <div class="form-row">
+          <div class="field">
+            <label>কোম্পানির নাম *</label>
+            <input type="text" id="companyName" placeholder="যেমন: Silver Composite Textile Mills Ltd.">
+          </div>
+          <div class="field">
+            <label>ইউনিট / লোকেশন (ঐচ্ছিক)</label>
+            <input type="text" id="companyUnit" placeholder="যেমন: Unit-01 Garments">
+          </div>
+          <div style="display:flex;gap:8px;align-items:flex-end;">
+            <button class="btn" id="companySaveBtn" onclick="saveCompany()">+ যুক্ত করুন</button>
+            <button class="btn cancel" id="companyCancelBtn" style="display:none;" onclick="cancelCompanyEdit()">বাতিল</button>
+          </div>
+        </div>
+        <div class="hint">একই নামে দুটি কোম্পানি যুক্ত করা যাবে না।</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">সব কোম্পানির তালিকা</div>
+      <div class="panel-body" id="companyTableWrap"></div>
+    </div>
+  </div>
+
+  <!-- FLOOR TAB -->
+  <div class="page" id="page-floor">
+    <div class="panel">
+      <div class="panel-head"><span id="floorFormTitle">নতুন ফ্লোর যুক্ত করুন</span></div>
+      <div class="panel-body">
+        <div class="form-row">
+          <div class="field">
+            <label>কোম্পানি *</label>
+            <select id="floorCompany"></select>
+          </div>
+          <div class="field">
+            <label>ফ্লোরের নাম *</label>
+            <input type="text" id="floorName" placeholder="যেমন: 1st Floor">
+          </div>
+          <div style="display:flex;gap:8px;align-items:flex-end;">
+            <button class="btn" id="floorSaveBtn" onclick="saveFloor()">+ যুক্ত করুন</button>
+            <button class="btn cancel" id="floorCancelBtn" style="display:none;" onclick="cancelFloorEdit()">বাতিল</button>
+          </div>
+        </div>
+        <div class="hint">আগে কোম্পানি তৈরি করুন, তারপর ফ্লোর যুক্ত করতে পারবেন।</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">সব ফ্লোরের তালিকা</div>
+      <div class="panel-body" id="floorTableWrap"></div>
+    </div>
+  </div>
+
+  <!-- LINE TAB -->
+  <div class="page" id="page-line">
+    <div class="panel">
+      <div class="panel-head"><span id="lineFormTitle">নতুন লাইন যুক্ত করুন</span></div>
+      <div class="panel-body">
+        <div class="form-row">
+          <div class="field">
+            <label>কোম্পানি *</label>
+            <select id="lineCompany" onchange="refreshLineFloorOptions()"></select>
+          </div>
+          <div class="field">
+            <label>ফ্লোর *</label>
+            <select id="lineFloor"></select>
+          </div>
+          <div class="field">
+            <label>লাইনের নাম / নম্বর *</label>
+            <input type="text" id="lineName" placeholder="যেমন: Line-01">
+          </div>
+          <div class="field">
+            <label>বায়ার</label>
+            <select id="lineBuyer"><option value="">-- বায়ার নির্বাচন --</option></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label>Default Job Name</label>
+            <input type="text" id="lineJobName" placeholder="যেমন: GO-74">
+          </div>
+          <div class="field">
+            <label>Default Style Name</label>
+            <input type="text" id="lineStyleName" placeholder="স্টাইলের নাম">
+          </div>
+          <div class="field">
+            <label>Default Order No</label>
+            <input type="text" id="lineOrderNo" placeholder="যেমন: 14223">
+          </div>
+          <div class="field">
+            <label>Default Hourly Target</label>
+            <input type="number" id="lineHourlyTarget" placeholder="যেমন: 85" min="0">
+          </div>
+        </div>
+        <div class="form-row">
+          <button class="btn" id="lineSaveBtn" onclick="saveLine()">+ যুক্ত করুন</button>
+          <button class="btn cancel" id="lineCancelBtn" style="display:none;" onclick="cancelLineEdit()">বাতিল</button>
+        </div>
+        <div class="hint">Job Name, Style, Order No এবং Target প্রতিদিন আলাদাভাবে পরিবর্তন করা যাবে Hourly Entry তে।</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">সব লাইনের তালিকা</div>
+      <div class="panel-body" id="lineTableWrap"></div>
+    </div>
+  </div>
+
+  <!-- BUYER TAB -->
+  <div class="page" id="page-buyer">
+    <div class="panel">
+      <div class="panel-head"><span id="buyerFormTitle">নতুন বায়ার যুক্ত করুন</span></div>
+      <div class="panel-body">
+        <div class="form-row">
+          <div class="field">
+            <label>বায়ারের নাম *</label>
+            <input type="text" id="buyerName" placeholder="যেমন: NIPA GARMENT">
+          </div>
+          <div class="field">
+            <label>যোগাযোগ / নোট (ঐচ্ছিক)</label>
+            <input type="text" id="buyerNote" placeholder="যেমন: ইমেইল, ফোন বা নোট">
+          </div>
+          <div style="display:flex;gap:8px;align-items:flex-end;">
+            <button class="btn" id="buyerSaveBtn" onclick="saveBuyer()">+ যুক্ত করুন</button>
+            <button class="btn cancel" id="buyerCancelBtn" style="display:none;" onclick="cancelBuyerEdit()">বাতিল</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">সব বায়ারের তালিকা</div>
+      <div class="panel-body" id="buyerTableWrap"></div>
+    </div>
+  </div>
+
+  <!-- HOURLY ENTRY TAB -->
+  <div class="page" id="page-hourly">
+    <div class="panel">
+      <div class="panel-head">
+        <span>⏱️ Hourly Production Entry</span>
+        <span id="hourlyDateLabel" style="font-size:13px;font-weight:400;"></span>
+      </div>
+      <div class="panel-body">
+        <div class="form-row" style="margin-bottom:14px;">
+          <div class="field" style="max-width:180px;">
+            <label>তারিখ নির্বাচন করুন</label>
+            <input type="date" id="prodDate" onchange="onDateChange()">
+          </div>
+          <div class="field" style="max-width:220px;">
+            <label>কোম্পানি (ফিল্টার)</label>
+            <select id="prodCompanyFilter" onchange="renderHourlyTable()">
+              <option value="">-- সব কোম্পানি --</option>
+            </select>
+          </div>
+        </div>
+        <div class="legend no-print">
+          <span><span class="legend-box" style="background:#fff7d6;border:1px solid #e0d090;"></span>লাঞ্চ আওয়ার — ক্লিক করে চিহ্নিত করুন</span>
+          <span><span class="legend-box" style="background:#fde3e3;border:1px solid #e0a0a0;"></span>Efficiency &lt; 60%</span>
+          <span style="font-size:11px;color:#888;">💡 Job Name / Style / Order No / Target পরিবর্তন করতে লাইনের 📝 বাটন ক্লিক করুন</span>
+        </div>
+        <div id="hourlyTableWrap" style="overflow-x:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- REPORT TAB -->
+  <div class="page" id="page-report">
+    <div class="panel">
+      <div class="panel-head">📊 Date-wise Production Report</div>
+      <div class="panel-body">
+        <div class="report-filters no-print">
+          <div class="field" style="max-width:180px;">
+            <label>From Date</label>
+            <input type="date" id="rptFrom">
+          </div>
+          <div class="field" style="max-width:180px;">
+            <label>To Date</label>
+            <input type="date" id="rptTo">
+          </div>
+          <div class="field" style="max-width:220px;">
+            <label>কোম্পানি (ঐচ্ছিক)</label>
+            <select id="rptCompanyFilter">
+              <option value="">-- সব কোম্পানি --</option>
+            </select>
+          </div>
+          <button class="btn secondary" onclick="loadReport()">🔍 Report দেখুন</button>
+        </div>
+        <div id="reportDateChips" class="report-date-list no-print"></div>
+        <div class="btn-group no-print" style="margin-bottom:12px;" id="reportDownloadBtns" style="display:none;">
+          <button class="btn pdf" onclick="downloadReportPDF()">⬇️ PDF Download</button>
+          <button class="btn excel" onclick="downloadReportExcel()">⬇️ Excel Download</button>
+        </div>
+        <div id="reportWrap"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- DAILY OVERRIDE MODAL -->
+<div class="modal-overlay" id="dailyOverrideModal">
+  <div class="modal">
+    <div class="modal-title">📝 আজকের Job / Style / Order / Target সেট করুন</div>
+    <div class="modal-info" id="dailyOverrideInfo">এই পরিবর্তন শুধু নির্বাচিত তারিখের জন্য প্রযোজ্য। অন্য দিনের ডেটা অপরিবর্তিত থাকবে।</div>
+    <input type="hidden" id="overrideLineId">
+    <div class="modal-field">
+      <label>Job Name</label>
+      <input type="text" id="overrideJobName" placeholder="যেমন: GO-74">
+    </div>
+    <div class="modal-field">
+      <label>Style Name</label>
+      <input type="text" id="overrideStyleName" placeholder="স্টাইলের নাম">
+    </div>
+    <div class="modal-field">
+      <label>Order No</label>
+      <input type="text" id="overrideOrderNo" placeholder="যেমন: 14223">
+    </div>
+    <div class="modal-field">
+      <label>Hourly Target</label>
+      <input type="number" id="overrideHourlyTarget" placeholder="যেমন: 85" min="0">
+    </div>
+    <div class="modal-actions">
+      <button class="btn cancel" onclick="closeOverrideModal()">বাতিল</button>
+      <button class="btn" onclick="saveOverride()">✔ সেভ করুন</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== STATE =====
+let companies = [], floors = [], lines = [], buyers = [];
+let editingCompanyId = null, editingFloorId = null, editingLineId = null, editingBuyerId = null;
+const HOURS = ['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00','19:00','20:00'];
+let prodData = {}; // { lineId: [h0,h1,...] }
+let lunchHours = {}; // { '4': true }
+let dailyOverrides = {}; // { lineId: { jobName, styleName, orderNo, hourlyTarget } }
+
+// ===== UTILS =====
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function esc(s) { return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function setStatus(msg, isError) {
+  const el = document.getElementById('saveStatus');
+  el.textContent = isError ? '⚠ ' + msg : '✓ ' + msg;
+  el.className = isError ? 'status error' : 'status';
+}
+function fmtDate(d) {
+  if (!d) return '';
+  const [y,m,day] = d.split('-');
+  return `${day}/${m}/${y}`;
+}
+
+// ===== STORAGE =====
+async function getList(key) {
+  try { const r = await window.storage.get(key,false); return r&&r.value ? JSON.parse(r.value) : []; }
+  catch(e) { return []; }
+}
+async function saveList(key, arr) {
+  try { const r = await window.storage.set(key,JSON.stringify(arr),false); if(!r){setStatus('সেভ করতে সমস্যা',true);return false;} setStatus('সংরক্ষিত'); return true; }
+  catch(e) { setStatus('সেভ করতে সমস্যা',true); return false; }
+}
+async function getObj(key, fb) {
+  try { const r = await window.storage.get(key,false); return r&&r.value ? JSON.parse(r.value) : fb; }
+  catch(e) { return fb; }
+}
+async function saveObj(key, obj) {
+  try { const r = await window.storage.set(key,JSON.stringify(obj),false); if(!r){setStatus('সেভ করতে সমস্যা',true);return false;} setStatus('সংরক্ষিত'); return true; }
+  catch(e) { setStatus('সেভ করতে সমস্যা',true); return false; }
+}
+
+// ===== TABS =====
+document.getElementById('tabs').addEventListener('click', function(e) {
+  const tab = e.target.closest('.tab'); if(!tab) return;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  tab.classList.add('active');
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + tab.dataset.tab).classList.add('active');
+  if(tab.dataset.tab === 'hourly') renderHourlyTable();
+  if(tab.dataset.tab === 'report') initReportFilters();
+});
+
+// ===== LOAD ALL =====
+async function loadAll() {
+  companies = await getList('companies');
+  floors = await getList('floors');
+  lines = await getList('lines');
+  buyers = await getList('buyers');
+  renderAll();
+  const today = new Date().toISOString().slice(0,10);
+  document.getElementById('prodDate').value = today;
+  document.getElementById('rptFrom').value = today;
+  document.getElementById('rptTo').value = today;
+  await loadProductionForDate(today);
+}
+
+// ===== DAILY PRODUCTION LOAD/SAVE =====
+async function loadProductionForDate(date) {
+  const data = await getObj('production:' + date, { entries: {}, lunch: {}, overrides: {} });
+  prodData = data.entries || {};
+  lunchHours = data.lunch || {};
+  dailyOverrides = data.overrides || {};
+  document.getElementById('hourlyDateLabel').textContent = fmtDate(date);
+  renderHourlyTable();
+}
+async function saveProductionForDate(date) {
+  await saveObj('production:' + date, { entries: prodData, lunch: lunchHours, overrides: dailyOverrides });
+}
+function onDateChange() {
+  const date = document.getElementById('prodDate').value;
+  loadProductionForDate(date);
+}
+function toggleLunch(hourIdx) {
+  lunchHours[String(hourIdx)] = !lunchHours[String(hourIdx)];
+  saveProductionForDate(document.getElementById('prodDate').value);
+  renderHourlyTable();
+}
+async function onHourInputChange(lineId, hourIdx, value) {
+  const v = parseFloat(value) || 0;
+  if (!prodData[lineId]) prodData[lineId] = new Array(HOURS.length).fill(0);
+  prodData[lineId][hourIdx] = v;
+  await saveProductionForDate(document.getElementById('prodDate').value);
+  // Update totals without full re-render
+  updateRowTotals(lineId);
+}
+function updateRowTotals(lineId) {
+  // lightweight - just re-render totals
+  renderHourlyTable();
+}
+
+// ===== DAILY OVERRIDE MODAL =====
+function openOverrideModal(lineId) {
+  const l = lines.find(x => x.id === lineId); if (!l) return;
+  const ov = dailyOverrides[lineId] || {};
+  document.getElementById('overrideLineId').value = lineId;
+  document.getElementById('overrideJobName').value = ov.jobName !== undefined ? ov.jobName : (l.jobName || '');
+  document.getElementById('overrideStyleName').value = ov.styleName !== undefined ? ov.styleName : (l.styleName || '');
+  document.getElementById('overrideOrderNo').value = ov.orderNo !== undefined ? ov.orderNo : (l.orderNo || '');
+  document.getElementById('overrideHourlyTarget').value = ov.hourlyTarget !== undefined ? ov.hourlyTarget : (l.hourlyTarget || '');
+  const date = document.getElementById('prodDate').value;
+  document.getElementById('dailyOverrideInfo').textContent = `📅 ${fmtDate(date)} তারিখের জন্য "${esc(l.name)}" লাইনের তথ্য আপডেট করুন। এই পরিবর্তন অন্য দিনকে প্রভাবিত করবে না।`;
+  document.getElementById('dailyOverrideModal').classList.add('open');
+}
+function closeOverrideModal() {
+  document.getElementById('dailyOverrideModal').classList.remove('open');
+}
+async function saveOverride() {
+  const lineId = document.getElementById('overrideLineId').value;
+  const jobName = document.getElementById('overrideJobName').value.trim();
+  const styleName = document.getElementById('overrideStyleName').value.trim();
+  const orderNo = document.getElementById('overrideOrderNo').value.trim();
+  const hourlyTarget = parseFloat(document.getElementById('overrideHourlyTarget').value) || 0;
+  dailyOverrides[lineId] = { jobName, styleName, orderNo, hourlyTarget };
+  const date = document.getElementById('prodDate').value;
+  await saveProductionForDate(date);
+  closeOverrideModal();
+  renderHourlyTable();
+}
+
+// ===== HOURLY TABLE =====
+function getLineEffectiveData(line) {
+  const ov = dailyOverrides[line.id] || {};
+  return {
+    jobName: ov.jobName !== undefined ? ov.jobName : (line.jobName || '-'),
+    styleName: ov.styleName !== undefined ? ov.styleName : (line.styleName || '-'),
+    orderNo: ov.orderNo !== undefined ? ov.orderNo : (line.orderNo || '-'),
+    hourlyTarget: ov.hourlyTarget !== undefined ? ov.hourlyTarget : (line.hourlyTarget || 0),
+  };
+}
+
+function renderHourlyTable() {
+  const wrap = document.getElementById('hourlyTableWrap');
+  const companyFilter = document.getElementById('prodCompanyFilter').value;
+  let visibleLines = lines.slice();
+  if (companyFilter) {
+    visibleLines = visibleLines.filter(l => {
+      const floor = floors.find(f => f.id === l.floorId);
+      return floor && floor.companyId === companyFilter;
+    });
+  }
+  if (visibleLines.length === 0) {
+    wrap.innerHTML = '<div class="empty">কোনো লাইন পাওয়া যায়নি। আগে লাইন ট্যাবে লাইন যুক্ত করুন।</div>'; return;
+  }
+  const workingHoursCount = HOURS.filter((_,idx) => !lunchHours[String(idx)]).length;
+
+  let html = '<table><thead><tr>';
+  html += '<th>লাইন</th><th>বায়ার</th><th>Job Name</th><th>Style Name</th><th>Order No</th><th>H.Target</th>';
+  HOURS.forEach((h,idx) => {
+    const lc = lunchHours[String(idx)] ? 'lunch-col' : '';
+    html += `<th class="${lc}" style="cursor:pointer;font-size:12px;" onclick="toggleLunch(${idx})" title="ক্লিক করে লাঞ্চ">${h}</th>`;
+  });
+  html += '<th>Day Target</th><th>Day Prod.</th><th>Achv%</th><th>Eff%</th><th class="no-print">Override</th></tr></thead><tbody>';
+
+  let gTarget = 0, gProd = 0;
+  visibleLines.forEach(l => {
+    const floor = floors.find(f => f.id === l.floorId);
+    const company = floor ? companies.find(c => c.id === floor.companyId) : null;
+    const buyer = buyers.find(b => b.id === l.buyerId);
+    const eff = getLineEffectiveData(l);
+    const target = eff.hourlyTarget;
+    const rowHours = prodData[l.id] || new Array(HOURS.length).fill(0);
+    let todayProd = 0;
+    rowHours.forEach((v,idx) => { if(!lunchHours[String(idx)]) todayProd += (parseFloat(v)||0); });
+    const todayTarget = target * workingHoursCount;
+    const achv = todayTarget > 0 ? (todayProd/todayTarget)*100 : 0;
+    const effClass = achv < 60 ? 'low-eff' : 'ok-eff';
+    gTarget += todayTarget; gProd += todayProd;
+    const hasOverride = !!dailyOverrides[l.id];
+
+    html += `<tr>
+      <td>${esc(l.name)}<div style="font-size:11px;color:#8a9794;">${esc(company?company.name:'')}${floor?' / '+esc(floor.name):''}</div></td>
+      <td>${esc(buyer?buyer.name:'-')}</td>
+      <td>${esc(eff.jobName)}</td>
+      <td>${esc(eff.styleName)}</td>
+      <td>${esc(eff.orderNo)}</td>
+      <td>${target}</td>`;
+    HOURS.forEach((_,idx) => {
+      if(lunchHours[String(idx)]) {
+        html += `<td class="lunch-col" style="text-align:center;font-size:11px;">🍽</td>`;
+      } else {
+        const val = rowHours[idx] || 0;
+        html += `<td><input type="number" class="hour-input" value="${val===0?'':val}" placeholder="0" onchange="onHourInputChange('${l.id}',${idx},this.value)" min="0"></td>`;
+      }
+    });
+    html += `<td>${Math.round(todayTarget)}</td><td>${Math.round(todayProd)}</td>
+      <td>${achv.toFixed(1)}%</td>
+      <td class="${effClass}">${achv.toFixed(1)}%</td>
+      <td class="no-print"><button class="btn edit" style="font-size:11px;padding:4px 8px;" onclick="openOverrideModal('${l.id}')">${hasOverride?'✏️':'📝'} সেট</button></td>
+    </tr>`;
+  });
+
+  const gAchv = gTarget > 0 ? (gProd/gTarget)*100 : 0;
+  html += `<tr class="total-row"><td colspan="6">সর্বমোট</td>`;
+  HOURS.forEach(() => html += '<td></td>');
+  html += `<td>${Math.round(gTarget)}</td><td>${Math.round(gProd)}</td><td>${gAchv.toFixed(1)}%</td><td>${gAchv.toFixed(1)}%</td><td class="no-print"></td></tr>`;
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+}
+
+// ===== REPORT =====
+function initReportFilters() {
+  const sel = document.getElementById('rptCompanyFilter');
+  sel.innerHTML = '<option value="">-- সব কোম্পানি --</option>' +
+    companies.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+}
+
+async function loadReport() {
+  const from = document.getElementById('rptFrom').value;
+  const to = document.getElementById('rptTo').value;
+  const companyFilter = document.getElementById('rptCompanyFilter').value;
+  if (!from || !to) { alert('তারিখ নির্বাচন করুন'); return; }
+
+  // Collect all dates in range
+  const dates = [];
+  let cur = new Date(from);
+  const end = new Date(to);
+  while (cur <= end) {
+    dates.push(cur.toISOString().slice(0,10));
+    cur.setDate(cur.getDate()+1);
+  }
+  if (dates.length === 0) return;
+  if (dates.length > 31) { alert('সর্বোচ্চ ৩১ দিন একসাথে দেখা যাবে'); return; }
+
+  // Load each date's data
+  const allData = {};
+  for (const d of dates) {
+    allData[d] = await getObj('production:'+d, { entries:{}, lunch:{}, overrides:{} });
+  }
+
+  // Render chips
+  const chipsEl = document.getElementById('reportDateChips');
+  chipsEl.innerHTML = dates.map(d => `<div class="date-chip selected" data-d="${d}" onclick="toggleReportChip(this)">${fmtDate(d)}</div>`).join('');
+  document.getElementById('reportDownloadBtns').style.display = 'flex';
+
+  renderReport(dates, allData, companyFilter);
+  // Store for download
+  window._reportDates = dates;
+  window._reportAllData = allData;
+  window._reportCompanyFilter = companyFilter;
+}
+
+function toggleReportChip(el) {
+  el.classList.toggle('selected');
+  const activeDates = [...document.querySelectorAll('.date-chip.selected')].map(e=>e.dataset.d);
+  renderReport(activeDates, window._reportAllData, window._reportCompanyFilter);
+}
+
+function getVisibleLinesFiltered(companyFilter) {
+  if (!companyFilter) return lines;
+  return lines.filter(l => {
+    const floor = floors.find(f => f.id === l.floorId);
+    return floor && floor.companyId === companyFilter;
+  });
+}
+
+function renderReport(dates, allData, companyFilter) {
+  const wrap = document.getElementById('reportWrap');
+  const visibleLines = getVisibleLinesFiltered(companyFilter);
+  if (!dates.length || !visibleLines.length) { wrap.innerHTML = '<div class="empty">ডেটা নেই</div>'; return; }
+
+  let html = '';
+
+  dates.forEach(date => {
+    const dayData = allData[date] || { entries:{}, lunch:{}, overrides:{} };
+    const workingH = HOURS.filter((_,idx) => !dayData.lunch[String(idx)]).length;
+
+    html += `<div style="margin-bottom:28px;">
+      <div style="font-weight:700;font-size:15px;color:#0c4a39;margin-bottom:8px;padding:8px 12px;background:#cde8e0;border-radius:4px;">
+        📅 ${fmtDate(date)} — Production Report
+      </div>
+      <table>
+        <thead><tr>
+          <th>লাইন</th><th>কোম্পানি/ফ্লোর</th><th>বায়ার</th><th>Job Name</th><th>Style Name</th><th>Order No</th><th>H.Target</th>`;
+    HOURS.forEach((h,idx) => {
+      const lc = dayData.lunch[String(idx)] ? 'lunch-col' : '';
+      html += `<th class="${lc}" style="font-size:11px;">${h}</th>`;
+    });
+    html += `<th>Day Target</th><th>Day Prod.</th><th>Achv%</th><th>Eff%</th></tr></thead><tbody>`;
+
+    let gTarget=0, gProd=0;
+    visibleLines.forEach(l => {
+      const floor = floors.find(f => f.id === l.floorId);
+      const company = floor ? companies.find(c=>c.id===floor.companyId) : null;
+      const buyer = buyers.find(b=>b.id===l.buyerId);
+      const ov = (dayData.overrides||{})[l.id] || {};
+      const jobName = ov.jobName !== undefined ? ov.jobName : (l.jobName||'-');
+      const styleName = ov.styleName !== undefined ? ov.styleName : (l.styleName||'-');
+      const orderNo = ov.orderNo !== undefined ? ov.orderNo : (l.orderNo||'-');
+      const hourlyTarget = ov.hourlyTarget !== undefined ? ov.hourlyTarget : (l.hourlyTarget||0);
+      const rowH = (dayData.entries||{})[l.id] || new Array(HOURS.length).fill(0);
+      let prod=0;
+      rowH.forEach((v,idx) => { if(!dayData.lunch[String(idx)]) prod += parseFloat(v)||0; });
+      const target = hourlyTarget * workingH;
+      const achv = target > 0 ? (prod/target)*100 : 0;
+      const effClass = achv < 60 ? 'low-eff' : 'ok-eff';
+      gTarget+=target; gProd+=prod;
+      html += `<tr>
+        <td>${esc(l.name)}</td>
+        <td style="font-size:11px;">${esc(company?company.name:'')}${floor?' / '+esc(floor.name):''}</td>
+        <td>${esc(buyer?buyer.name:'-')}</td>
+        <td>${esc(jobName)}</td><td>${esc(styleName)}</td><td>${esc(orderNo)}</td>
+        <td>${hourlyTarget}</td>`;
+      HOURS.forEach((_,idx) => {
+        if(dayData.lunch[String(idx)]) html += `<td class="lunch-col" style="text-align:center;font-size:11px;">🍽</td>`;
+        else { const v=rowH[idx]||0; html += `<td style="text-align:center;">${v||''}</td>`; }
+      });
+      const gAchvRow = target>0?(prod/target)*100:0;
+      html += `<td>${Math.round(target)}</td><td>${Math.round(prod)}</td><td>${gAchvRow.toFixed(1)}%</td><td class="${effClass}">${gAchvRow.toFixed(1)}%</td></tr>`;
+    });
+    const gAchv = gTarget>0?(gProd/gTarget)*100:0;
+    html += `<tr class="total-row"><td colspan="7">সর্বমোট</td>`;
+    HOURS.forEach(() => html += '<td></td>');
+    html += `<td>${Math.round(gTarget)}</td><td>${Math.round(gProd)}</td><td>${gAchv.toFixed(1)}%</td><td>${gAchv.toFixed(1)}%</td></tr>`;
+    html += '</tbody></table></div>';
+  });
+
+  wrap.innerHTML = html;
+}
+
+// ===== DOWNLOAD PDF =====
+function downloadReportPDF() {
+  window.print();
+}
+
+// ===== DOWNLOAD EXCEL =====
+function downloadReportExcel() {
+  const dates = [...document.querySelectorAll('.date-chip.selected')].map(e=>e.dataset.d);
+  const allData = window._reportAllData || {};
+  const companyFilter = window._reportCompanyFilter || '';
+  const visibleLines = getVisibleLinesFiltered(companyFilter);
+  if (!dates.length || !visibleLines.length) { alert('ডেটা নেই'); return; }
+
+  const wb = XLSX.utils.book_new();
+
+  dates.forEach(date => {
+    const dayData = allData[date] || { entries:{}, lunch:{}, overrides:{} };
+    const workingH = HOURS.filter((_,idx) => !dayData.lunch[String(idx)]).length;
+    const rows = [];
+    // header
+    const hdr = ['Line','Company/Floor','Buyer','Job Name','Style Name','Order No','H.Target',...HOURS,'Day Target','Day Production','Achv%','Eff%'];
+    rows.push(hdr);
+
+    let gTarget=0, gProd=0;
+    visibleLines.forEach(l => {
+      const floor = floors.find(f=>f.id===l.floorId);
+      const company = floor ? companies.find(c=>c.id===floor.companyId) : null;
+      const buyer = buyers.find(b=>b.id===l.buyerId);
+      const ov = (dayData.overrides||{})[l.id] || {};
+      const jobName = ov.jobName !== undefined ? ov.jobName : (l.jobName||'');
+      const styleName = ov.styleName !== undefined ? ov.styleName : (l.styleName||'');
+      const orderNo = ov.orderNo !== undefined ? ov.orderNo : (l.orderNo||'');
+      const hourlyTarget = ov.hourlyTarget !== undefined ? ov.hourlyTarget : (l.hourlyTarget||0);
+      const rowH = (dayData.entries||{})[l.id] || new Array(HOURS.length).fill(0);
+      let prod=0;
+      rowH.forEach((v,idx) => { if(!dayData.lunch[String(idx)]) prod+=parseFloat(v)||0; });
+      const target = hourlyTarget * workingH;
+      const achv = target>0?(prod/target)*100:0;
+      gTarget+=target; gProd+=prod;
+      const hourCells = HOURS.map((_,idx) => dayData.lunch[String(idx)] ? 'LUNCH' : (rowH[idx]||0));
+      rows.push([l.name, (company?company.name:'')+(floor?' / '+floor.name:''), buyer?buyer.name:'',
+        jobName, styleName, orderNo, hourlyTarget, ...hourCells,
+        Math.round(target), Math.round(prod), achv.toFixed(1)+'%', achv.toFixed(1)+'%']);
+    });
+    const gAchv = gTarget>0?(gProd/gTarget)*100:0;
+    rows.push(['Total','','','','','','',...HOURS.map(()=>''), Math.round(gTarget), Math.round(gProd), gAchv.toFixed(1)+'%', gAchv.toFixed(1)+'%']);
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const sheetName = fmtDate(date).replace(/\//g,'-');
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  });
+
+  XLSX.writeFile(wb, 'Production_Report_' + new Date().toISOString().slice(0,10) + '.xlsx');
+}
+
+// ===== COMPANY CRUD =====
+function editCompany(id) {
+  const c = companies.find(x=>x.id===id); if(!c) return;
+  editingCompanyId = id;
+  document.getElementById('companyName').value = c.name;
+  document.getElementById('companyUnit').value = c.unit||'';
+  document.getElementById('companyFormTitle').textContent = 'কোম্পানি সম্পাদনা করুন';
+  document.getElementById('companySaveBtn').textContent = 'আপডেট করুন';
+  document.getElementById('companyCancelBtn').style.display = 'inline-flex';
+}
+function cancelCompanyEdit() {
+  editingCompanyId = null;
+  document.getElementById('companyName').value=''; document.getElementById('companyUnit').value='';
+  document.getElementById('companyFormTitle').textContent='নতুন কোম্পানি যুক্ত করুন';
+  document.getElementById('companySaveBtn').textContent='+ যুক্ত করুন';
+  document.getElementById('companyCancelBtn').style.display='none';
+}
+async function saveCompany() {
+  const name = document.getElementById('companyName').value.trim();
+  const unit = document.getElementById('companyUnit').value.trim();
+  if(!name){setStatus('কোম্পানির নাম লিখুন',true);return;}
+  if(companies.some(c=>c.name.toLowerCase()===name.toLowerCase()&&c.id!==editingCompanyId)){setStatus('এই নামে কোম্পানি আছে',true);return;}
+  if(editingCompanyId){const c=companies.find(x=>x.id===editingCompanyId);c.name=name;c.unit=unit;}
+  else companies.push({id:uid(),name,unit});
+  if(await saveList('companies',companies)){cancelCompanyEdit();renderAll();}
+}
+async function deleteCompany(id) {
+  if(!confirm('কোম্পানি ডিলিট করবেন? এর ফ্লোর ও লাইনও মুছে যাবে।'))return;
+  companies=companies.filter(c=>c.id!==id);
+  floors=floors.filter(f=>f.companyId!==id);
+  const floorIds=new Set(floors.map(f=>f.id));
+  lines=lines.filter(l=>floorIds.has(l.floorId));
+  await saveList('companies',companies);await saveList('floors',floors);await saveList('lines',lines);
+  renderAll();
+}
+function renderCompanies() {
+  const wrap = document.getElementById('companyTableWrap');
+  if(!companies.length){wrap.innerHTML='<div class="empty">এখনো কোনো কোম্পানি যুক্ত করা হয়নি</div>';return;}
+  let html='<table><tr><th>কোম্পানির নাম</th><th>ইউনিট</th><th>ফ্লোর</th><th>একশন</th></tr>';
+  companies.forEach(c=>{
+    const fc=floors.filter(f=>f.companyId===c.id).length;
+    html+=`<tr><td>${esc(c.name)}</td><td>${esc(c.unit||'-')}</td><td><span class="badge">${fc} ফ্লোর</span></td>
+      <td><div class="actions-cell"><button class="btn edit" onclick="editCompany('${c.id}')">এডিট</button><button class="btn danger" onclick="deleteCompany('${c.id}')">ডিলিট</button></div></td></tr>`;
+  });
+  html+='</table>';wrap.innerHTML=html;
+}
+
+// ===== FLOOR CRUD =====
+function editFloor(id) {
+  const f=floors.find(x=>x.id===id);if(!f)return;
+  editingFloorId=id;
+  document.getElementById('floorCompany').value=f.companyId;
+  document.getElementById('floorName').value=f.name;
+  document.getElementById('floorFormTitle').textContent='ফ্লোর সম্পাদনা করুন';
+  document.getElementById('floorSaveBtn').textContent='আপডেট করুন';
+  document.getElementById('floorCancelBtn').style.display='inline-flex';
+}
+function cancelFloorEdit(){editingFloorId=null;document.getElementById('floorName').value='';document.getElementById('floorFormTitle').textContent='নতুন ফ্লোর যুক্ত করুন';document.getElementById('floorSaveBtn').textContent='+ যুক্ত করুন';document.getElementById('floorCancelBtn').style.display='none';}
+async function saveFloor(){
+  const companyId=document.getElementById('floorCompany').value;
+  const name=document.getElementById('floorName').value.trim();
+  if(!companyId){setStatus('কোম্পানি নির্বাচন করুন',true);return;}
+  if(!name){setStatus('ফ্লোরের নাম লিখুন',true);return;}
+  if(floors.some(f=>f.companyId===companyId&&f.name.toLowerCase()===name.toLowerCase()&&f.id!==editingFloorId)){setStatus('এই ফ্লোর আগেই আছে',true);return;}
+  if(editingFloorId){const f=floors.find(x=>x.id===editingFloorId);f.companyId=companyId;f.name=name;}
+  else floors.push({id:uid(),companyId,name});
+  if(await saveList('floors',floors)){cancelFloorEdit();renderAll();}
+}
+async function deleteFloor(id){
+  if(!confirm('ফ্লোর ডিলিট করবেন?'))return;
+  floors=floors.filter(f=>f.id!==id);lines=lines.filter(l=>l.floorId!==id);
+  await saveList('floors',floors);await saveList('lines',lines);renderAll();
+}
+function renderFloors(){
+  const wrap=document.getElementById('floorTableWrap');
+  if(!floors.length){wrap.innerHTML='<div class="empty">কোনো ফ্লোর নেই</div>';return;}
+  let html='<table><tr><th>কোম্পানি</th><th>ফ্লোর</th><th>লাইন</th><th>একশন</th></tr>';
+  floors.forEach(f=>{
+    const co=companies.find(c=>c.id===f.companyId);
+    const lc=lines.filter(l=>l.floorId===f.id).length;
+    html+=`<tr><td>${esc(co?co.name:'অজানা')}</td><td>${esc(f.name)}</td><td><span class="badge">${lc} লাইন</span></td>
+      <td><div class="actions-cell"><button class="btn edit" onclick="editFloor('${f.id}')">এডিট</button><button class="btn danger" onclick="deleteFloor('${f.id}')">ডিলিট</button></div></td></tr>`;
+  });
+  html+='</table>';wrap.innerHTML=html;
+}
+
+// ===== LINE CRUD =====
+function refreshLineFloorOptions(){
+  const companyId=document.getElementById('lineCompany').value;
+  const floorSel=document.getElementById('lineFloor');
+  const prev=floorSel.value;
+  const rel=floors.filter(f=>f.companyId===companyId);
+  floorSel.innerHTML='<option value="">-- ফ্লোর নির্বাচন --</option>'+rel.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('');
+  if(rel.some(f=>f.id===prev))floorSel.value=prev;
+  const bSel=document.getElementById('lineBuyer');
+  const prevB=bSel.value;
+  bSel.innerHTML='<option value="">-- বায়ার নির্বাচন --</option>'+buyers.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');
+  if(buyers.some(b=>b.id===prevB))bSel.value=prevB;
+}
+function editLine(id){
+  const l=lines.find(x=>x.id===id);if(!l)return;
+  const floor=floors.find(f=>f.id===l.floorId);
+  editingLineId=id;
+  document.getElementById('lineCompany').value=floor?floor.companyId:'';
+  refreshLineFloorOptions();
+  document.getElementById('lineFloor').value=l.floorId;
+  document.getElementById('lineName').value=l.name;
+  document.getElementById('lineBuyer').value=l.buyerId||'';
+  document.getElementById('lineJobName').value=l.jobName||'';
+  document.getElementById('lineStyleName').value=l.styleName||'';
+  document.getElementById('lineOrderNo').value=l.orderNo||'';
+  document.getElementById('lineHourlyTarget').value=l.hourlyTarget||'';
+  document.getElementById('lineFormTitle').textContent='লাইন সম্পাদনা করুন';
+  document.getElementById('lineSaveBtn').textContent='আপডেট করুন';
+  document.getElementById('lineCancelBtn').style.display='inline-flex';
+}
+function cancelLineEdit(){editingLineId=null;['lineName','lineJobName','lineStyleName','lineOrderNo','lineHourlyTarget'].forEach(id=>document.getElementById(id).value='');document.getElementById('lineBuyer').value='';document.getElementById('lineFormTitle').textContent='নতুন লাইন যুক্ত করুন';document.getElementById('lineSaveBtn').textContent='+ যুক্ত করুন';document.getElementById('lineCancelBtn').style.display='none';}
+async function saveLine(){
+  const companyId=document.getElementById('lineCompany').value;
+  const floorId=document.getElementById('lineFloor').value;
+  const name=document.getElementById('lineName').value.trim();
+  const buyerId=document.getElementById('lineBuyer').value;
+  const jobName=document.getElementById('lineJobName').value.trim();
+  const styleName=document.getElementById('lineStyleName').value.trim();
+  const orderNo=document.getElementById('lineOrderNo').value.trim();
+  const hourlyTarget=parseFloat(document.getElementById('lineHourlyTarget').value)||0;
+  if(!companyId){setStatus('কোম্পানি নির্বাচন করুন',true);return;}
+  if(!floorId){setStatus('ফ্লোর নির্বাচন করুন',true);return;}
+  if(!name){setStatus('লাইনের নাম লিখুন',true);return;}
+  if(lines.some(l=>l.floorId===floorId&&l.name.toLowerCase()===name.toLowerCase()&&l.id!==editingLineId)){setStatus('এই লাইন আগেই আছে',true);return;}
+  if(editingLineId){const l=lines.find(x=>x.id===editingLineId);l.floorId=floorId;l.name=name;l.buyerId=buyerId;l.jobName=jobName;l.styleName=styleName;l.orderNo=orderNo;l.hourlyTarget=hourlyTarget;}
+  else lines.push({id:uid(),floorId,name,buyerId,jobName,styleName,orderNo,hourlyTarget});
+  if(await saveList('lines',lines)){cancelLineEdit();renderAll();}
+}
+async function deleteLine(id){
+  if(!confirm('লাইন ডিলিট করবেন?'))return;
+  lines=lines.filter(l=>l.id!==id);await saveList('lines',lines);renderAll();
+}
+function renderLines(){
+  const wrap=document.getElementById('lineTableWrap');
+  if(!lines.length){wrap.innerHTML='<div class="empty">কোনো লাইন নেই</div>';return;}
+  let html='<table><tr><th>কোম্পানি</th><th>ফ্লোর</th><th>লাইন</th><th>বায়ার</th><th>Job Name</th><th>Style</th><th>Order No</th><th>H.Target</th><th>একশন</th></tr>';
+  lines.forEach(l=>{
+    const floor=floors.find(f=>f.id===l.floorId);
+    const co=floor?companies.find(c=>c.id===floor.companyId):null;
+    const buyer=buyers.find(b=>b.id===l.buyerId);
+    html+=`<tr><td>${esc(co?co.name:'-')}</td><td>${esc(floor?floor.name:'-')}</td><td>${esc(l.name)}</td>
+      <td>${esc(buyer?buyer.name:'-')}</td><td>${esc(l.jobName||'-')}</td><td>${esc(l.styleName||'-')}</td>
+      <td>${esc(l.orderNo||'-')}</td><td>${l.hourlyTarget||0}</td>
+      <td><div class="actions-cell"><button class="btn edit" onclick="editLine('${l.id}')">এডিট</button><button class="btn danger" onclick="deleteLine('${l.id}')">ডিলিট</button></div></td></tr>`;
+  });
+  html+='</table>';wrap.innerHTML=html;
+}
+
+// ===== BUYER CRUD =====
+function editBuyer(id){const b=buyers.find(x=>x.id===id);if(!b)return;editingBuyerId=id;document.getElementById('buyerName').value=b.name;document.getElementById('buyerNote').value=b.note||'';document.getElementById('buyerFormTitle').textContent='বায়ার সম্পাদনা করুন';document.getElementById('buyerSaveBtn').textContent='আপডেট করুন';document.getElementById('buyerCancelBtn').style.display='inline-flex';}
+function cancelBuyerEdit(){editingBuyerId=null;document.getElementById('buyerName').value='';document.getElementById('buyerNote').value='';document.getElementById('buyerFormTitle').textContent='নতুন বায়ার যুক্ত করুন';document.getElementById('buyerSaveBtn').textContent='+ যুক্ত করুন';document.getElementById('buyerCancelBtn').style.display='none';}
+async function saveBuyer(){
+  const name=document.getElementById('buyerName').value.trim();
+  const note=document.getElementById('buyerNote').value.trim();
+  if(!name){setStatus('বায়ারের নাম লিখুন',true);return;}
+  if(buyers.some(b=>b.name.toLowerCase()===name.toLowerCase()&&b.id!==editingBuyerId)){setStatus('এই বায়ার আছে',true);return;}
+  if(editingBuyerId){const b=buyers.find(x=>x.id===editingBuyerId);b.name=name;b.note=note;}
+  else buyers.push({id:uid(),name,note});
+  if(await saveList('buyers',buyers)){cancelBuyerEdit();renderAll();}
+}
+async function deleteBuyer(id){if(!confirm('বায়ার ডিলিট করবেন?'))return;buyers=buyers.filter(b=>b.id!==id);await saveList('buyers',buyers);renderAll();}
+function renderBuyers(){
+  const wrap=document.getElementById('buyerTableWrap');
+  if(!buyers.length){wrap.innerHTML='<div class="empty">কোনো বায়ার নেই</div>';return;}
+  let html='<table><tr><th>বায়ারের নাম</th><th>নোট</th><th>একশন</th></tr>';
+  buyers.forEach(b=>{
+    html+=`<tr><td>${esc(b.name)}</td><td>${esc(b.note||'-')}</td>
+      <td><div class="actions-cell"><button class="btn edit" onclick="editBuyer('${b.id}')">এডিট</button><button class="btn danger" onclick="deleteBuyer('${b.id}')">ডিলিট</button></div></td></tr>`;
+  });
+  html+='</table>';wrap.innerHTML=html;
+}
+
+// ===== RENDER ALL =====
+function renderCompanyOptions(){
+  ['floorCompany','lineCompany'].forEach(id=>{
+    const sel=document.getElementById(id);
+    const prev=sel.value;
+    sel.innerHTML='<option value="">-- কোম্পানি নির্বাচন --</option>'+companies.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    if(companies.some(c=>c.id===prev))sel.value=prev;
+  });
+  const fs=document.getElementById('prodCompanyFilter');
+  const prevF=fs.value;
+  fs.innerHTML='<option value="">-- সব কোম্পানি --</option>'+companies.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  if(companies.some(c=>c.id===prevF))fs.value=prevF;
+  refreshLineFloorOptions();
+}
+function renderAll(){
+  renderCompanies();renderCompanyOptions();renderFloors();renderLines();renderBuyers();
+}
+
+// Close modal on overlay click
+document.getElementById('dailyOverrideModal').addEventListener('click', function(e){
+  if(e.target===this) closeOverrideModal();
+});
+
+loadAll();
+</script>
+</body>
+</html>
